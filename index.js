@@ -2,16 +2,22 @@ import Parser from 'rss-parser';
 import * as cheerio from 'cheerio';
 import nodemailer from 'nodemailer';
 
-const RIVER_API_URL = 'https://api.river.ai/v1/chat/completions';
-const RIVER_MODEL = 'deepseek-ai/DeepSeek-V4.1-Flash';
+const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
+// Free-tier Gemini models, tried in order. Override with the GEMINI_MODEL secret/env if needed.
+const GEMINI_MODELS = [
+  ...(process.env.GEMINI_MODEL ? [process.env.GEMINI_MODEL] : []),
+  'gemini-flash-latest',
+  'gemini-2.5-flash',
+  'gemini-flash-lite-latest'
+];
 const EM = String.fromCharCode(8212);
 
-const RIVER_API_KEY = process.env.RIVER_API_KEY;
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 const GMAIL_USER = process.env.GMAIL_USER || 'diksha.matia2027@mastersunion.org';
 const GMAIL_APP_PASSWORD = process.env.GMAIL_APP_PASSWORD;
 const RECIPIENT_EMAIL = process.env.RECIPIENT_EMAIL || GMAIL_USER;
 
-if (!RIVER_API_KEY) throw new Error('Missing RIVER_API_KEY environment variable.');
+if (!GEMINI_API_KEY) throw new Error('Missing GEMINI_API_KEY environment variable (free key from aistudio.google.com).');
 if (!GMAIL_APP_PASSWORD) throw new Error('Missing GMAIL_APP_PASSWORD environment variable.');
 
 // 1. Content & radar configuration
@@ -304,34 +310,86 @@ async function findCommonsImage(cfg, keywordCandidates) {
   return null;
 }
 
-// 5. River AI helper
-async function callRiver(prompt, { maxTokens = 4000, temperature = 0.2 } = {}) {
-  const res = await fetch(RIVER_API_URL, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${RIVER_API_KEY}`
-    },
-    body: JSON.stringify({
-      model: RIVER_MODEL,
-      messages: [{ role: 'user', content: prompt }],
-      max_tokens: maxTokens,
-      temperature
-    }),
-    signal: AbortSignal.timeout(120000)
-  });
+// 5. Gemini API helpers (free tier via Google AI Studio)
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-  if (!res.ok) {
-    const errText = await res.text();
-    throw new Error(`River AI error (${res.status}): ${errText.slice(0, 300)}`);
+async function geminiRequest(body) {
+  let lastErr;
+  for (const model of GEMINI_MODELS) {
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      const res = await fetch(`${GEMINI_API_BASE}/${model}:generateContent`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GEMINI_API_KEY },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(180000)
+      });
+      if (res.ok) {
+        const json = await res.json();
+        const parts = json.candidates?.[0]?.content?.parts || [];
+        const text = parts.map((p) => p.text || '').join('');
+        if (text) return { text, json, model };
+        lastErr = new Error(`Gemini (${model}) returned no text. Finish reason: ${json.candidates?.[0]?.finishReason || 'unknown'}`);
+        break;
+      }
+      const errText = (await res.text()).slice(0, 300);
+      lastErr = new Error(`Gemini (${model}) error ${res.status}: ${errText}`);
+      if (res.status === 429 || res.status >= 500) {
+        // Free-tier rate limit or temporary overload: wait and retry
+        await sleep(attempt * 20000);
+        continue;
+      }
+      if (res.status === 400 && /API key/i.test(errText)) throw lastErr;
+      break; // 404 (model unavailable) or other 4xx: try next model
+    }
   }
+  throw lastErr;
+}
 
-  const json = await res.json();
-  const raw = json.choices?.[0]?.message?.content ?? json.output ?? json.text ?? '';
-  if (!raw) throw new Error('River AI returned no content.');
-
+function parseJson(raw) {
   const cleaned = String(raw).replace(/^\s*```(?:json)?\s*/i, '').replace(/\s*```\s*$/, '');
-  return JSON.parse(cleaned);
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    const start = cleaned.indexOf('{');
+    const end = cleaned.lastIndexOf('}');
+    if (start >= 0 && end > start) return JSON.parse(cleaned.slice(start, end + 1));
+    throw new Error('Gemini returned malformed JSON.');
+  }
+}
+
+async function callGemini(prompt, { maxTokens = 4000, temperature = 0.2 } = {}) {
+  const { text, model } = await geminiRequest({
+    contents: [{ role: 'user', parts: [{ text: prompt }] }],
+    generationConfig: { temperature, maxOutputTokens: maxTokens, responseMimeType: 'application/json' }
+  });
+  console.log(`  Gemini model used: ${model}`);
+  return parseJson(text);
+}
+
+// Optional: live Google Search grounding to catch stories the RSS feeds missed.
+// If the free tier does not allow it, the pipeline continues with RSS sources only.
+async function fetchLiveSearchBriefing(cfg) {
+  const prompt =
+    cfg.mode === 'focused_topic'
+      ? `Search the web for the most important news from the last 7 days about: ${cfg.topic}. Focus on marketing, brand strategy, campaigns, and consumer behavior angles. Summarize the 5 most relevant developments as factual bullet points with dates and the publication that reported each. Do not speculate.`
+      : `Search the web for the 6 most talked-about brand marketing stories from the last 3 days, mixing global and India (campaigns, rebrands, viral ads, D2C moves, brand controversies, consumer trends). For each, give a factual 2-3 sentence summary with the date and the publication that reported it. Do not speculate.`;
+  try {
+    const { text, json } = await geminiRequest({
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      tools: [{ google_search: {} }],
+      generationConfig: { temperature: 0.2, maxOutputTokens: 3000 }
+    });
+    const chunks = json.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
+    const links = chunks
+      .map((c) => c.web)
+      .filter((w) => w && /^https:\/\//.test(w.uri || ''))
+      .slice(0, 10);
+    if (!links.length || text.length < 300) return null;
+    return { text, links };
+  } catch (err) {
+    console.log(`Live Google Search grounding skipped: ${err.message.slice(0, 160)}`);
+    return null;
+  }
 }
 
 // 6. HTML formatting & Gmail delivery
@@ -437,6 +495,24 @@ async function main() {
   console.log(`Ranked ${ranked.length} recent stories.`);
 
   const packet = await enrichSources(ranked);
+
+  const live = await fetchLiveSearchBriefing(cfg);
+  if (live) {
+    const id = 'S' + (packet.sources.length + 1);
+    packet.sources.push({
+      id,
+      title: 'Live Google Search briefing (' + live.links.map((l) => l.title).filter(Boolean).slice(0, 4).join(', ') + ')',
+      url: live.links[0].uri,
+      publishedDate: new Date().toISOString(),
+      excerpt: live.text.slice(0, 1800),
+      articleText: (live.text + '\n\nGrounding links: ' + live.links.map((l) => `${l.title}: ${l.uri}`).join(' | ')).slice(0, 10000),
+      accessStatus: 'Google Search grounded summary; verify specifics in the linked reports before recording',
+      discoveryOnly: false,
+      verificationStatus: 'search-grounded summary; claims still require audit'
+    });
+    console.log(`Added live Google Search briefing as ${id} (${live.links.length} grounding links).`);
+  }
+
   const commonsImage = await findCommonsImage(cfg, packet.keywordCandidates);
   console.log(commonsImage ? `Found Commons image: ${commonsImage.name}` : 'No matching Commons image found.');
 
@@ -460,7 +536,7 @@ async function main() {
       }))
     );
 
-  const audit = await callRiver(auditPrompt, { maxTokens: 4000, temperature: 0.1 });
+  const audit = await callGemini(auditPrompt, { maxTokens: 6000, temperature: 0.1 });
   const validAllIds = new Set(packet.sources.map((s) => s.id));
   audit.sourceAssessments = (audit.sourceAssessments || []).filter((s) => validAllIds.has(s.sourceId));
 
@@ -482,7 +558,7 @@ async function main() {
     '. SOURCE AUDIT: ' +
     JSON.stringify(audit);
 
-  const plan = await callRiver(planPrompt, { maxTokens: 3500, temperature: 0.25 });
+  const plan = await callGemini(planPrompt, { maxTokens: 5000, temperature: 0.3 });
 
   // Stage 3: Insights & Reel Scripts
   const scriptPrompt = [
@@ -499,7 +575,7 @@ async function main() {
     `EDITORIAL PLAN: ${JSON.stringify(plan)}`,
     `SOURCE AUDIT: ${JSON.stringify(audit)}`,
     `SOURCES: ${JSON.stringify(
-      packet.sources.slice(0, 10).map((s) => ({
+      packet.sources.slice(0, 13).map((s) => ({
         id: s.id,
         title: s.title,
         url: s.url,
@@ -512,7 +588,7 @@ async function main() {
     )}`
   ].join('\n');
 
-  const data = await callRiver(scriptPrompt, { maxTokens: 8000, temperature: 0.35 });
+  const data = await callGemini(scriptPrompt, { maxTokens: 12000, temperature: 0.7 });
 
   // Quality & citation gate
   const validEvidenceIds = new Set(
