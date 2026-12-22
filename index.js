@@ -6,9 +6,9 @@ const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models
 // Free-tier Gemini models, tried in order. Override with the GEMINI_MODEL secret/env if needed.
 const GEMINI_MODELS = [
   ...(process.env.GEMINI_MODEL ? [process.env.GEMINI_MODEL] : []),
-  'gemini-flash-latest',
   'gemini-3-flash-preview',
   'gemini-2.5-flash-lite',
+  'gemini-flash-latest',
   'gemini-flash-lite-latest'
 ];
 const EM = String.fromCharCode(8212);
@@ -331,12 +331,20 @@ async function geminiRequest(body, { models = GEMINI_MODELS, maxAttempts = 2, ti
   let lastErr;
   for (const model of models) {
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-      const res = await fetch(`${GEMINI_API_BASE}/${model}:generateContent`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GEMINI_API_KEY },
-        body: JSON.stringify(body),
-        signal: AbortSignal.timeout(timeoutMs)
-      });
+      let res;
+      try {
+        res = await fetch(`${GEMINI_API_BASE}/${model}:generateContent`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GEMINI_API_KEY },
+          body: JSON.stringify(body),
+          signal: AbortSignal.timeout(timeoutMs)
+        });
+      } catch (err) {
+        lastErr = err;
+        console.log(`  Attempt ${attempt}/${maxAttempts} network/timeout error on ${model}: ${err.message}`);
+        if (attempt < maxAttempts) await sleep(5000);
+        continue;
+      }
       if (res.ok) {
         const json = await res.json();
         const parts = json.candidates?.[0]?.content?.parts || [];
