@@ -178,72 +178,72 @@ async function fetchAndRankFeeds(cfg) {
   return [...direct, ...discovery];
 }
 
-// 3. Full article scraping
+// 3. Full article scraping (parallel, fast timeout)
 async function enrichSources(ranked) {
-  const sources = [];
-  for (let i = 0; i < ranked.length; i++) {
-    const original = ranked[i];
-    let articleText = '';
-    let ogImage = '';
-    let imageCredit = '';
-    let outboundLinks = [];
+  const sources = await Promise.all(
+    ranked.map(async (original, i) => {
+      let articleText = '';
+      let ogImage = '';
+      let imageCredit = '';
+      let outboundLinks = [];
 
-    if (!original.discoveryOnly) {
-      try {
-        const res = await fetch(original.url, {
-          headers: { 'User-Agent': 'Mozilla/5.0 (compatible; ConsumerGossipRadar/1.0)' },
-          signal: AbortSignal.timeout(20000)
-        });
-        if (res.ok) {
-          const html = await res.text();
-          const $ = cheerio.load(html);
-          $('script,style,nav,footer,header,form,aside').remove();
-          articleText = $('article').text().replace(/\s+/g, ' ').trim();
-          if (articleText.length < 300) {
-            articleText = $('main').text().replace(/\s+/g, ' ').trim();
+      if (!original.discoveryOnly) {
+        try {
+          const res = await fetch(original.url, {
+            headers: { 'User-Agent': 'Mozilla/5.0 (compatible; ConsumerGossipRadar/1.0)' },
+            signal: AbortSignal.timeout(10000)
+          });
+          if (res.ok) {
+            const html = await res.text();
+            const $ = cheerio.load(html);
+            $('script,style,nav,footer,header,form,aside').remove();
+            articleText = $('article').text().replace(/\s+/g, ' ').trim();
+            if (articleText.length < 300) {
+              articleText = $('main').text().replace(/\s+/g, ' ').trim();
+            }
+            ogImage = $('meta[property="og:image"]').attr('content') || '';
+            imageCredit = $('figcaption').first().text().trim();
+            outboundLinks = $('article a[href], main a[href]')
+              .map((_, el) => $(el).attr('href'))
+              .get()
+              .filter((u) => /^https:\/\//.test(u))
+              .slice(0, 12);
           }
-          ogImage = $('meta[property="og:image"]').attr('content') || '';
-          imageCredit = $('figcaption').first().text().trim();
-          outboundLinks = $('article a[href], main a[href]')
-            .map((_, el) => $(el).attr('href'))
-            .get()
-            .filter((u) => /^https:\/\//.test(u))
-            .slice(0, 12);
+        } catch {
+          // Individual page fetch failures fall back to RSS excerpt
         }
-      } catch {
-        // Individual page fetch failures fall back to RSS excerpt
       }
-    }
 
-    const rss = String(original.excerpt || '').replace(/\s+/g, ' ').trim();
-    const pageOk = !original.discoveryOnly && articleText.length >= 400;
-    const rssOk = !original.discoveryOnly && rss.length >= 800;
-    const rssLimited = !original.discoveryOnly && rss.length >= 180;
-    const evidence = pageOk ? articleText : rssOk ? rss : rssLimited ? rss : '';
+      const rss = String(original.excerpt || '').replace(/\s+/g, ' ').trim();
+      const pageOk = !original.discoveryOnly && articleText.length >= 400;
+      const rssOk = !original.discoveryOnly && rss.length >= 800;
+      const rssLimited = !original.discoveryOnly && rss.length >= 180;
+      const evidence = pageOk ? articleText : rssOk ? rss : rssLimited ? rss : '';
 
-    sources.push({
-      id: 'S' + (i + 1),
-      ...original,
-      articleText: evidence.slice(0, 10000),
-      accessStatus: pageOk
-        ? 'publisher page text retrieved'
-        : rssOk
-        ? 'substantial publisher RSS text used'
-        : rssLimited
-        ? 'limited publisher RSS excerpt; claims must stay narrow'
-        : 'insufficient text or discovery-only result',
-      image: {
-        url: pageOk && /^https:\/\//.test(ogImage) ? ogImage : '',
-        sourcePage: original.url,
-        credit: imageCredit || 'Publisher page; image reuse rights unverified'
-      },
-      sourceLinks: outboundLinks,
-      verificationStatus:
-        pageOk || rssOk
-          ? 'source text retrieved; claims still require audit'
-          : 'discovery/metadata only; cannot support factual claims'
-    });
-  }
+      return {
+        id: 'S' + (i + 1),
+        ...original,
+        articleText: evidence.slice(0, 10000),
+        accessStatus: pageOk
+          ? 'publisher page text retrieved'
+          : rssOk
+          ? 'substantial publisher RSS text used'
+          : rssLimited
+          ? 'limited publisher RSS excerpt; claims must stay narrow'
+          : 'insufficient text or discovery-only result',
+        image: {
+          url: pageOk && /^https:\/\//.test(ogImage) ? ogImage : '',
+          sourcePage: original.url,
+          credit: imageCredit || 'Publisher page; image reuse rights unverified'
+        },
+        sourceLinks: outboundLinks,
+        verificationStatus:
+          pageOk || rssOk
+            ? 'source text retrieved; claims still require audit'
+            : 'discovery/metadata only; cannot support factual claims'
+      };
+    })
+  );
 
   const stop = new Set('the and for with this that from your their into how why what are was has have its new more says after over about will'.split(' '));
   const counts = {};
@@ -313,15 +313,15 @@ async function findCommonsImage(cfg, keywordCandidates) {
 // 5. Gemini API helpers (free tier via Google AI Studio)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function geminiRequest(body) {
+async function geminiRequest(body, { models = GEMINI_MODELS, maxAttempts = 2, timeoutMs = 60000 } = {}) {
   let lastErr;
-  for (const model of GEMINI_MODELS) {
-    for (let attempt = 1; attempt <= 3; attempt++) {
+  for (const model of models) {
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       const res = await fetch(`${GEMINI_API_BASE}/${model}:generateContent`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GEMINI_API_KEY },
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(180000)
+        signal: AbortSignal.timeout(timeoutMs)
       });
       if (res.ok) {
         const json = await res.json();
@@ -333,13 +333,13 @@ async function geminiRequest(body) {
       }
       const errText = (await res.text()).slice(0, 300);
       lastErr = new Error(`Gemini (${model}) error ${res.status}: ${errText}`);
+      console.log(`  Attempt ${attempt}/${maxAttempts} failed on ${model} (${res.status})`);
       if (res.status === 429 || res.status >= 500) {
-        // Free-tier rate limit or temporary overload: wait and retry
-        await sleep(attempt * 20000);
+        if (attempt < maxAttempts) await sleep(attempt * 10000);
         continue;
       }
       if (res.status === 400 && /API key/i.test(errText)) throw lastErr;
-      break; // 404 (model unavailable) or other 4xx: try next model
+      break;
     }
   }
   throw lastErr;
@@ -374,11 +374,14 @@ async function fetchLiveSearchBriefing(cfg) {
       ? `Search the web for the most important news from the last 7 days about: ${cfg.topic}. Focus on marketing, brand strategy, campaigns, and consumer behavior angles. Summarize the 5 most relevant developments as factual bullet points with dates and the publication that reported each. Do not speculate.`
       : `Search the web for the 6 most talked-about brand marketing stories from the last 3 days, mixing global and India (campaigns, rebrands, viral ads, D2C moves, brand controversies, consumer trends). For each, give a factual 2-3 sentence summary with the date and the publication that reported it. Do not speculate.`;
   try {
-    const { text, json } = await geminiRequest({
-      contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      tools: [{ google_search: {} }],
-      generationConfig: { temperature: 0.2, maxOutputTokens: 3000 }
-    });
+    const { text, json } = await geminiRequest(
+      {
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        tools: [{ google_search: {} }],
+        generationConfig: { temperature: 0.2, maxOutputTokens: 3000 }
+      },
+      { models: [GEMINI_MODELS[0]], maxAttempts: 1, timeoutMs: 25000 }
+    );
     const chunks = json.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
     const links = chunks
       .map((c) => c.web)
