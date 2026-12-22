@@ -7,9 +7,9 @@ const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models
 const GEMINI_MODELS = [
   ...(process.env.GEMINI_MODEL ? [process.env.GEMINI_MODEL] : []),
   'gemini-flash-latest',
-  'gemini-flash-lite-latest',
   'gemini-3-flash-preview',
-  'gemini-2.5-flash-lite'
+  'gemini-2.5-flash-lite',
+  'gemini-flash-lite-latest'
 ];
 const EM = String.fromCharCode(8212);
 
@@ -372,12 +372,21 @@ function parseJson(raw) {
 }
 
 async function callGemini(prompt, { maxTokens = 4000, temperature = 0.2 } = {}) {
-  const { text, model } = await geminiRequest({
-    contents: [{ role: 'user', parts: [{ text: prompt }] }],
-    generationConfig: { temperature, maxOutputTokens: maxTokens, responseMimeType: 'application/json' }
-  });
-  console.log(`  Gemini model used: ${model}`);
-  return parseJson(text);
+  let lastErr;
+  for (let tryNum = 1; tryNum <= 2; tryNum++) {
+    const { text, model } = await geminiRequest({
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      generationConfig: { temperature, maxOutputTokens: maxTokens, responseMimeType: 'application/json' }
+    });
+    console.log(`  Gemini model used: ${model}`);
+    try {
+      return parseJson(text);
+    } catch (err) {
+      lastErr = err;
+      console.log(`  Malformed JSON from ${model} (attempt ${tryNum}/2), retrying...`);
+    }
+  }
+  throw lastErr;
 }
 
 // Optional: live Google Search grounding to catch stories the RSS feeds missed.
