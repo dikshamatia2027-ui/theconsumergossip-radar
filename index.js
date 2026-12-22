@@ -7,8 +7,9 @@ const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models
 const GEMINI_MODELS = [
   ...(process.env.GEMINI_MODEL ? [process.env.GEMINI_MODEL] : []),
   'gemini-flash-latest',
-  'gemini-2.5-flash',
-  'gemini-flash-lite-latest'
+  'gemini-flash-lite-latest',
+  'gemini-3-flash-preview',
+  'gemini-2.5-flash-lite'
 ];
 const EM = String.fromCharCode(8212);
 
@@ -265,47 +266,60 @@ async function enrichSources(ranked) {
 
 // 4. Wikimedia Commons openly licensed image search & download
 async function findCommonsImage(cfg, keywordCandidates) {
-  const query = keywordCandidates.slice(0, 3).map((k) => k.phrase).join(' ') || cfg.topic;
-  const url =
-    'https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=' +
-    encodeURIComponent(query) +
-    '&gsrnamespace=6&gsrlimit=30&prop=imageinfo&iiprop=url%7Cextmetadata%7Cmime%7Cthumbmime&iiurlwidth=1200&format=json';
+  const queries = [
+    keywordCandidates[0]?.phrase,
+    cfg.mode === 'focused_topic' ? cfg.topic : 'advertising billboard',
+    'retail marketing'
+  ].filter(Boolean);
 
-  try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(20000) });
-    if (!res.ok) return null;
-    const data = await res.json();
-    const pages = Object.values(data.query?.pages || {});
-    for (const p of pages) {
-      const info = p.imageinfo?.[0] || {};
-      const m = info.extmetadata || {};
-      const license = String(m.LicenseShortName?.value || '');
-      const mime = String(info.mime || info.thumbmime || '');
-      const raster = /^image\//i.test(mime) && !/svg/i.test(mime);
-      const ok =
-        raster &&
-        /^(CC BY|CC BY-SA|CC0|Public domain)/i.test(license) &&
-        /^https:\/\//i.test(info.thumburl || info.url || '') &&
-        /^https:\/\//i.test(info.descriptionurl || '');
-      if (ok) {
-        const imgUrl = info.thumburl || info.url;
-        const imgRes = await fetch(imgUrl, { signal: AbortSignal.timeout(20000) });
-        if (!imgRes.ok) continue;
-        const buffer = Buffer.from(await imgRes.arrayBuffer());
-        const ext = mime.includes('png') ? 'png' : 'jpg';
-        return {
-          name: String(p.title || '').replace(/^File:/, ''),
-          url: imgUrl,
-          descriptionUrl: info.descriptionurl,
-          license,
-          artist: String(m.Artist?.value || 'creator not listed').replace(/<[^>]*>/g, ' ').trim(),
-          filename: `commons-image.${ext}`,
-          buffer
-        };
+  for (const query of queries) {
+    const url =
+      'https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=' +
+      encodeURIComponent(query) +
+      '&gsrnamespace=6&gsrlimit=20&prop=imageinfo&iiprop=url%7Cextmetadata%7Cmime%7Cthumbmime&iiurlwidth=1200&format=json';
+
+    try {
+      const res = await fetch(url, {
+        headers: { 'User-Agent': 'ConsumerGossipRadar/1.0 (https://github.com/dikshamatia2027-ui/theconsumergossip-radar)' },
+        signal: AbortSignal.timeout(15000)
+      });
+      if (!res.ok) continue;
+      const data = await res.json();
+      const pages = Object.values(data.query?.pages || {});
+      for (const p of pages) {
+        const info = p.imageinfo?.[0] || {};
+        const m = info.extmetadata || {};
+        const license = String(m.LicenseShortName?.value || '');
+        const mime = String(info.mime || info.thumbmime || '');
+        const raster = /^image\//i.test(mime) && !/svg/i.test(mime);
+        const ok =
+          raster &&
+          /^(CC BY|CC BY-SA|CC0|Public domain)/i.test(license) &&
+          /^https:\/\//i.test(info.thumburl || info.url || '') &&
+          /^https:\/\//i.test(info.descriptionurl || '');
+        if (ok) {
+          const imgUrl = info.thumburl || info.url;
+          const imgRes = await fetch(imgUrl, {
+            headers: { 'User-Agent': 'ConsumerGossipRadar/1.0 (https://github.com/dikshamatia2027-ui/theconsumergossip-radar)' },
+            signal: AbortSignal.timeout(15000)
+          });
+          if (!imgRes.ok) continue;
+          const buffer = Buffer.from(await imgRes.arrayBuffer());
+          const ext = mime.includes('png') ? 'png' : 'jpg';
+          return {
+            name: String(p.title || '').replace(/^File:/, ''),
+            url: imgUrl,
+            descriptionUrl: info.descriptionurl,
+            license,
+            artist: String(m.Artist?.value || 'creator not listed').replace(/<[^>]*>/g, ' ').trim(),
+            filename: `commons-image.${ext}`,
+            buffer
+          };
+        }
       }
+    } catch {
+      continue;
     }
-  } catch {
-    return null;
   }
   return null;
 }
