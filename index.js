@@ -33,27 +33,28 @@ function buildConfig() {
     'Curate the sharpest real-time marketing, brand strategy, and consumer behavior stories globally and in India for @theconsumergossip Reels.';
 
   const feeds = [
+    // Global marketing, advertising & brand strategy
     'https://www.marketingdive.com/feeds/news/',
-    'https://www.socialmediatoday.com/feeds/news/',
     'https://www.adweek.com/feed/',
     'https://www.marketingweek.com/feed/',
-    'https://theconversation.com/articles.atom',
-    'https://restofworld.org/feed/latest/',
-    'https://restofworld.org/feed/e-commerce/',
-    'https://restofworld.org/feed/creators-communities/',
-    'https://indianexpress.com/section/business/feed/'
+    'https://www.socialmediatoday.com/feeds/news/',
+    'https://www.thedrum.com/feeds/news',
+    // Indian advertising, brand campaigns & D2C marketing
+    'https://www.afaqs.com/rss/news',
+    'https://www.socialsamosa.com/feed/',
+    'https://www.exchange4media.com/rss-feed/advertising-news.xml'
   ];
 
   if (isManual) {
     feeds.push(
-      `https://news.google.com/rss/search?q=${encodeURIComponent(topic + ' marketing brand when:7d')}&hl=en-IN&gl=IN&ceid=IN:en`
+      `https://news.google.com/rss/search?q=${encodeURIComponent(topic + ' (marketing OR campaign OR brand OR advertising) when:7d')}&hl=en-IN&gl=IN&ceid=IN:en`
     );
   } else {
     feeds.push(
-      `https://news.google.com/rss/search?q=${encodeURIComponent('(brand OR marketing OR campaign OR rebrand OR consumer) (viral OR strategy OR launch) when:3d')}&hl=en-US&gl=US&ceid=US:en`
+      `https://news.google.com/rss/search?q=${encodeURIComponent('("brand campaign" OR "rebrand" OR "marketing campaign" OR "ad campaign" OR "packaging redesign" OR "brand collab") when:3d')}&hl=en-US&gl=US&ceid=US:en`
     );
     feeds.push(
-      `https://news.google.com/rss/search?q=${encodeURIComponent('(brand OR marketing OR D2C OR campaign OR consumer) India when:3d')}&hl=en-IN&gl=IN&ceid=IN:en`
+      `https://news.google.com/rss/search?q=${encodeURIComponent('("brand campaign" OR "marketing campaign" OR "ad campaign" OR "D2C brand" OR "rebrand") India when:3d')}&hl=en-IN&gl=IN&ceid=IN:en`
     );
   }
 
@@ -63,7 +64,7 @@ function buildConfig() {
   ]);
   const topicTerms = isManual
     ? [...new Set((topic.toLowerCase().match(/[a-z0-9][a-z0-9-]{1,}/g) || []).filter((t) => !stop.has(t)))]
-    : ['rebrand','campaign','viral','consumer','d2c','retail','packaging','pricing','collab','influencer','luxury','ai','gen z','stunt','ad','strategy'];
+    : ['campaign','rebrand','ad','commercial','packaging','billboard','guerrilla','collab','influencer','d2c','pricing','loyalty','stunt','slogan','logo','popup','pop-up'];
 
   return {
     mode: isManual ? 'focused_topic' : 'scheduled_radar',
@@ -106,11 +107,15 @@ function matches(term, hay) {
 
 async function fetchAndRankFeeds(cfg) {
   const parser = new Parser({ timeout: 15000 });
-  const generic = [
-    'brand','marketing','campaign','advertis','consumer','creator','viral','trend','collaborat','collab',
-    'launch','influencer','india','rebrand','social media','artificial intelligence','ai','genai','retail',
-    'beauty','fashion','advertising','ad spend','brand strategy','packaging','d2c','luxury','pricing',
-    'stunt','guerrilla','billboard','meme','gen z','boycott','presale','omnichannel'
+  const marketingTerms = [
+    'brand','marketing','campaign','advertis','commercial','rebrand','packaging','logo','slogan',
+    'billboard','guerrilla','collab','collaborat','influencer','creator','viral','stunt','meme',
+    'd2c','consumer','cmo','ad spend','brand strategy','positioning','pricing','loyalty','popup',
+    'pop-up','presale','omnichannel','super bowl','experiential','sponsorship','endorsement','ambassador'
+  ];
+  const offTopicTerms = [
+    'stock market','sensex','nifty','rbi','federal reserve','gdp','tariff','semiconductor',
+    'data center','chipmaker','quarterly earnings','shareholder','antitrust lawsuit','parliament','election'
   ];
   const stop = new Set(['how','why','what','are','was','were','the','and','for','with','from','into','its','new','use','using','can','you','your','our','their','about','in','on','of','to','a','an']);
   const topicTerms = cfg.topicTerms.filter((t) => !stop.has(t));
@@ -137,10 +142,12 @@ async function fetchAndRankFeeds(cfg) {
       const snippetHay = norm(snippetText);
       const hay = norm(`${r.title} ${snippetText} ${contentText}`);
 
+      if (offTopicTerms.some((t) => matches(t, titleHay))) continue;
+
       const titleMatches = topicTerms.filter((t) => matches(t, titleHay));
       const topicMatches = [...new Set([...titleMatches, ...topicTerms.filter((t) => matches(t, snippetHay))])];
-      const matchedTitle = generic.filter((t) => matches(t, titleHay));
-      const matched = generic.filter((t) => matches(t, hay));
+      const matchedTitle = marketingTerms.filter((t) => matches(t, titleHay));
+      const matched = marketingTerms.filter((t) => matches(t, hay));
       const discoveryOnly = /news\.google\.com/.test(r.link);
 
       if (cfg.mode === 'scheduled_radar') {
@@ -151,6 +158,12 @@ async function fetchAndRankFeeds(cfg) {
         }
       }
 
+      const bonus =
+        (matches('campaign', titleHay) ? 6 : 0) +
+        (matches('rebrand', titleHay) ? 8 : 0) +
+        (matches('ad', titleHay) || matches('commercial', titleHay) ? 5 : 0) +
+        (matches('packaging', titleHay) || matches('collab', titleHay) || matches('stunt', titleHay) ? 6 : 0);
+
       results.push({
         title: r.title,
         url: r.link,
@@ -158,12 +171,7 @@ async function fetchAndRankFeeds(cfg) {
         excerpt: String(r.contentSnippet || r.content || '').replace(/<[^>]*>/g, ' ').slice(0, 1800),
         matchedTerms: [...new Set([...topicMatches, ...matched])],
         topicMatches,
-        score:
-          titleMatches.length * 15 +
-          topicMatches.length * 3 +
-          matchedTitle.length * 6 +
-          matched.length * 2 +
-          (matches('campaign', titleHay) || matches('rebrand', titleHay) ? 4 : 0),
+        score: titleMatches.length * 15 + topicMatches.length * 3 + matchedTitle.length * 6 + matched.length * 2 + bonus,
         discoveryOnly
       });
     }
@@ -265,11 +273,12 @@ async function enrichSources(ranked) {
 }
 
 // 4. Wikimedia Commons openly licensed image search & download
-async function findCommonsImage(cfg, keywordCandidates) {
+async function findCommonsImage(cfg, keywordCandidates, primarySubject = '') {
   const queries = [
+    primarySubject,
+    cfg.mode === 'focused_topic' ? cfg.topic : '',
     keywordCandidates[0]?.phrase,
-    cfg.mode === 'focused_topic' ? cfg.topic : 'advertising billboard',
-    'retail marketing'
+    'marketing campaign'
   ].filter(Boolean);
 
   for (const query of queries) {
@@ -547,9 +556,6 @@ async function main() {
     console.log(`Added live Google Search briefing as ${id} (${live.links.length} grounding links).`);
   }
 
-  const commonsImage = await findCommonsImage(cfg, packet.keywordCandidates);
-  console.log(commonsImage ? `Found Commons image: ${commonsImage.name}` : 'No matching Commons image found.');
-
   // Stage 1: Source Audit
   const auditPrompt =
     'Act as a cautious research editor for @theconsumergossip (a sharp global + India marketing, brand strategy, and consumer psychology content channel). Audit only the supplied material. Do not use outside knowledge or pretend you browsed. A Google News/discovery result is a lead only, never evidence. Label corroboration only when two independent supplied sources support the same claim. Do not invent facts, statistics, quotes, or URLs. Return valid JSON only: {overallStatus:"sufficient|limited|insufficient",sourceAssessments:[{sourceId,sourceRole,accessQuality,useRecommendation,claimsSupported:[],claimsNotSupported:[],factsToCrossCheck:[],notes:[]}],crossSourceChecks:[{claim,sourceIds:[],agreement:"corroborated|single_source|conflict|unsupported",editorAction}],researchGaps:[],safeAngle:"",editorWarnings:[]}. Mode: ' +
@@ -576,7 +582,7 @@ async function main() {
 
   // Stage 2: Editorial & Reel Plan
   const planPrompt =
-    'You are the content strategist for @theconsumergossip (Brands | Marketing | Gossips). Build an editorial & Reel-hook plan from the supplied sources and source audit only. Never invent facts or numbers. Identify: (1) 4-5 sharpest real-time marketing, brand strategy, or consumer behavior insights from the past few days (mix of global and India where available), and (2) the 2-3 strongest stories to turn into short-form Instagram Reel scripts (45-75s) with high-contrast hooks (e.g. hype vs execution, minimalism vs recognition, shock value vs legacy buyers). Also suggest 1 optional Medium deep-dive essay angle if a story has strong behavioral-science depth. Return valid JSON only: {editionTheme:"",topInsights:[{headline:"",region:"Global|India",category:"",whyItMatters:"",consumerLens:"",sourceIds:[]}],reelPlans:[{workingTitle:"",format:"Talking Head + B-Roll|Visual Breakdown|Carousel",onScreenHook:"",centralContrast:"",targetDurationSec:60,sourceIds:[]}],mediumEssayAngle:{title:"",thesis:"",sourceIds:[]},researchGaps:[]}. SOURCE PACKET: ' +
+    'You are the content strategist for @theconsumergossip (Brands | Marketing | Gossips). STRICT MARKETING FILTER: Reject generic AI infrastructure, macro-economy, stock market, or B2B ad-tech plumbing news. ONLY pick stories about specific consumer-facing BRANDS, ad campaigns, rebrands, packaging/product positioning, guerrilla/event marketing, influencer/creator plays, pricing psychology, or D2C retail strategy (like Duolingo Visa Paath, Jaguar rebrand, Tropicana packaging, Fred again.. presale, or Comet/Theater D2C retail). Build an editorial & Reel-hook plan from the supplied sources and source audit only. Never invent facts or numbers. Identify: (1) 4-5 sharpest real-time brand marketing & consumer psychology insights (mix of global and India where available), and (2) the 2-3 strongest brand stories to turn into short-form Instagram Reel scripts (45-75s) with high-contrast hooks. Also suggest 1 optional Medium deep-dive essay angle if a story has strong behavioral-science depth, and provide imageSearchQuery (2-4 clean words naming the main brand or marketing concept for a Wikimedia Commons photo search). Return valid JSON only: {editionTheme:"",imageSearchQuery:"",topInsights:[{headline:"",region:"Global|India",category:"",whyItMatters:"",consumerLens:"",sourceIds:[]}],reelPlans:[{workingTitle:"",format:"Talking Head + B-Roll|Visual Breakdown|Carousel",onScreenHook:"",centralContrast:"",targetDurationSec:60,sourceIds:[]}],mediumEssayAngle:{title:"",thesis:"",sourceIds:[]},researchGaps:[]}. SOURCE PACKET: ' +
     JSON.stringify(
       packet.sources.map((s) => ({
         id: s.id,
@@ -593,6 +599,9 @@ async function main() {
     JSON.stringify(audit);
 
   const plan = await callGemini(planPrompt, { maxTokens: 5000, temperature: 0.3 });
+
+  const commonsImage = await findCommonsImage(cfg, packet.keywordCandidates, plan.imageSearchQuery || '');
+  console.log(commonsImage ? `Found Commons image: ${commonsImage.name}` : 'No matching Commons image found.');
 
   // Stage 3: Insights & Reel Scripts
   const scriptPrompt = [
