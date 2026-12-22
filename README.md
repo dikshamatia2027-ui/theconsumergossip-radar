@@ -1,0 +1,40 @@
+# The Consumer Gossip Radar
+
+An automated **3x/week market intelligence & short-form script pipeline** built for [**@theconsumergossip**](https://www.instagram.com/theconsumergossip) (*Brands | Marketing | Gossips*).
+
+Every **Monday, Wednesday, and Friday at 8:00 AM IST** (or on-demand with any custom topic), this pipeline scans global and Indian marketing/business feeds, extracts full article text, fetches openly licensed Wikimedia Commons imagery, runs a **3-stage LLM editorial & fact-checking pipeline**, and delivers ready-to-record Instagram Reel scripts + consumer-psychology insights straight to Gmail.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    A["Schedule (Mon/Wed/Fri 8 AM IST)<br/>or On-Demand Topic Input"] --> B["RSS & Google News Discovery<br/>(Global + India Feeds)"]
+    B --> C["Full-Text HTML Extraction<br/>& Deduplication"]
+    C --> D["Wikimedia Commons<br/>Open-License Image Search"]
+    C --> E["Stage 1: LLM Source Audit<br/>(Evidence vs Discovery-Only)"]
+    E --> F["Stage 2: Editorial & Hook<br/>Contrast Strategy"]
+    F --> G["Stage 3: Reel Scripts +<br/>Consumer Insights"]
+    G --> H["Citation & Zero-Em-Dash<br/>Quality Gate"]
+    D --> I["Gmail HTML Briefing<br/>+ Image Attachment"]
+    H --> I
+```
+
+## Key Features
+- **Automated 3x/Week Global + India Radar:** Monitors Marketing Dive, Adweek, Marketing Week, Social Media Today, Rest of World, The Conversation, Indian Express Business, and targeted Google News RSS feeds.
+- **On-Demand Deep Dive (`workflow_dispatch`):** Trigger a custom run anytime from GitHub Actions with a specific brand, campaign, or topic.
+- **3-Stage Fact-Checked LLM Pipeline (`DeepSeek-V4.1-Flash` via River AI):**
+  1. **Source Audit:** Separates full-text evidence from discovery-only leads and flags unsupported claims.
+  2. **Editorial & Hook Strategy:** Identifies 4–5 high-signal insights and 2–3 Reel angles built around brand contrast (e.g., *hype vs. execution*, *minimalism vs. buyer recognition*).
+  3. **Script Generation:** Outputs record-ready Reel scripts (0–3s hook, 45–70s spoken script, B-roll cues, caption, CTA question, hashtags) plus an optional 1,200-word Medium essay pitch.
+- **Open-License Image Attachment:** Automatically searches Wikimedia Commons (`CC BY`, `CC BY-SA`, `CC0`, `Public domain`) and attaches a relevant image to the email.
+- **Zero-Em-Dash & Citation Gates:** Programmatically strips invalid/unverified source IDs and removes em dashes (`—`).
+
+## Setup (GitHub Actions)
+1. Fork or upload this repository to your GitHub account.
+2. Go to **Settings → Secrets and variables → Actions** and add:
+   - `RIVER_API_KEY`: Your River AI API key
+   - `GMAIL_USER`: Your Gmail address (e.g. `diksha.matia2027@mastersunion.org`)
+   - `GMAIL_APP_PASSWORD`: A 16-character [Google App Password](https://myaccount.google.com/apppasswords)
+3. Go to **Actions → The Consumer Gossip Radar → Run workflow** to test immediately.
+
+> The original n8n workflow export is also included in [`n8n/theconsumergossip-n8n-workflow.json`](n8n/theconsumergossip-n8n-workflow.json).

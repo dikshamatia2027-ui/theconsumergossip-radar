@@ -1,0 +1,896 @@
+{
+  "name": "Diksha — The Consumer Gossip (3x/Week Insights & Reel Scripts)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * 1,3,5"
+            }
+          ]
+        }
+      },
+      "id": "schedule-trigger-thrice-weekly",
+      "name": "Run 3x a week (Mon/Wed/Fri 8 AM IST)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        -192
+      ]
+    },
+    {
+      "parameters": {
+        "formTitle": "The Consumer Gossip — On-Demand Topic Radar",
+        "formDescription": "Optional manual trigger: enter a specific brand, campaign, or consumer trend to research right now. Leave unused for the automatic Mon/Wed/Fri global + India radar.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "What topic or brand should I research?",
+              "fieldType": "textarea",
+              "fieldName": "topic",
+              "placeholder": "Example: Jaguar rebrand, Duolingo India campaigns, or D2C quick commerce",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Anything specific to focus on? (optional)",
+              "fieldType": "textarea",
+              "fieldName": "extraContext",
+              "placeholder": "Angle, consumer psychology lens, or specific Reel format"
+            }
+          ]
+        },
+        "options": {
+          "appendAttribution": false,
+          "buttonLabel": "Research and draft scripts",
+          "path": "topic-content-draft",
+          "respondWithOptions": {
+            "values": {
+              "formSubmittedText": "Thanks — your topic was received. The real-time insights and Reel scripts will be emailed when complete."
+            }
+          }
+        }
+      },
+      "id": "topic-form-trigger-20261003",
+      "name": "Submit a topic (optional)",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        0,
+        64
+      ],
+      "webhookId": "4f247c52-016c-4279-9b2e-dcf23a7e45b7"
+    },
+    {
+      "parameters": {
+        "jsCode": "const x = $input.first().json || {};\nconst rawTopic = String(x.topic || '').trim();\nconst isManual = rawTopic.length >= 3;\nconst topic = isManual\n  ? rawTopic\n  : 'Global and Indian brand marketing campaigns, rebrands, consumer psychology, D2C strategy, and viral brand moments';\nconst extraContext = String(x.extraContext || '').trim().slice(0, 1200) ||\n  'Curate the sharpest real-time marketing, brand strategy, and consumer behavior stories globally and in India for @theconsumergossip Reels.';\n\nconst feeds = [\n  'https://www.marketingdive.com/feeds/news/',\n  'https://www.socialmediatoday.com/feeds/news/',\n  'https://www.adweek.com/feed/',\n  'https://www.marketingweek.com/feed/',\n  'https://theconversation.com/articles.atom',\n  'https://restofworld.org/feed/latest/',\n  'https://restofworld.org/feed/e-commerce/',\n  'https://restofworld.org/feed/creators-communities/',\n  'https://indianexpress.com/section/business/feed/'\n];\n\nif (isManual) {\n  feeds.push('https://news.google.com/rss/search?q=' + encodeURIComponent(topic + ' marketing brand when:7d') + '&hl=en-IN&gl=IN&ceid=IN:en');\n} else {\n  feeds.push('https://news.google.com/rss/search?q=' + encodeURIComponent('(brand OR marketing OR campaign OR rebrand OR consumer) (viral OR strategy OR launch) when:3d') + '&hl=en-US&gl=US&ceid=US:en');\n  feeds.push('https://news.google.com/rss/search?q=' + encodeURIComponent('(brand OR marketing OR D2C OR campaign OR consumer) India when:3d') + '&hl=en-IN&gl=IN&ceid=IN:en');\n}\n\nconst stop = new Set(['how','why','what','are','was','were','the','and','for','with','from','into','its','new','use','using','can','you','your','our','their','about','global','indian','india','brand','brands','marketing','campaigns','consumer','moments']);\nconst topicTerms = isManual\n  ? [...new Set((topic.toLowerCase().match(/[a-z0-9][a-z0-9-]{1,}/g) || []).filter(t => !stop.has(t)))]\n  : ['rebrand','campaign','viral','consumer','d2c','retail','packaging','pricing','collab','influencer','luxury','ai','gen z','stunt','ad','strategy'];\n\nreturn [{ json: {\n  mode: isManual ? 'focused_topic' : 'scheduled_radar',\n  recipientEmail: 'diksha.matia2027@mastersunion.org',\n  brandHandle: '@theconsumergossip',\n  topic,\n  topics: [topic],\n  extraContext,\n  topicTerms,\n  lookbackDays: isManual ? 7 : 3,\n  geography: 'Global and India — prioritize high-contrast brand moves, marketing wins/fails, and consumer psychology stories.',\n  styleGuide: 'Voice of @theconsumergossip (Brands | Marketing | Gossips): sharp, conversational English with occasional natural Hinglish; punchy 3-second visual hook, dry wit, playful skepticism, and clear business/consumer-psychology contrast (e.g. hype vs execution, aesthetic minimalism vs buyer recognition). Zero em dashes. Never invent facts, numbers, or first-person experiences. Always attribute sources cleanly.',\n  feeds,\n  maxArticles: 12,\n  searchMethod: '3x/week scheduled + optional form trigger; global and Indian marketing RSS + Google News discovery; full-text extraction; 3-stage River AI pipeline (Source Audit -> Insights & Hook Strategy -> Reel Scripts & Brief) with citation gates.'\n}}];"
+      },
+      "id": "topic-settings-code-20261003",
+      "name": "Your content settings",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        320,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const c=$input.first().json;if(c.recipientEmail!=='diksha.matia2027@mastersunion.org')throw new Error('Recipient must match the saved review address.');if(!c.topic||!Array.isArray(c.topics)||!c.topics.length)throw new Error('Missing topic or radar configuration.');return [{json:c}];"
+      },
+      "id": "89318ff4-a0d2-4ef5-8c3a-67809d78941f",
+      "name": "Check required settings",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        640,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{json:{samples:[\n  {\n    title: 'The Consumer Gossip — Instagram Reels Voice & Structure',\n    usage: 'STYLE ONLY: match this pacing, hook contrast, and source-citing format',\n    text: 'Bio: Brands | Marketing | Gossips. Recent Reel patterns: (1) Hook: \"FRED AGAIN X MARKETING\" — \"Fred again.. sold out his India presale in 15 minutes with local newspaper front pages, Painter Kafeel street art, and a cricket jersey, then Gurugram gate friction reminded everyone that hype gets fans to the venue, while execution shapes what they remember.\" (2) Hook: Duolingo Visa Paath — \"Praying for your visa is already a full-time job, so Duolingo handed out prayer booklets outside visa temples to help you practice the language before you even pack your bags. Smartest temple run of the season.\" (3) Hook: \"WHY JAGUAR\" — \"Jaguar dropped a car ad with zero cars and became a fashion meme for 48 hours straight. Shock value gets the internet talking, sure, but pink suits do not sell luxury EVs once your legacy buyers walk out the door. Bold reset or brand suicide?\" (4) Hook: Tropicana 2009 redesign — \"Aesthetic minimalism is great until your loyal buyers think you are a generic knock-off brand.\" Always ends with a debate question for comments and lists Sources.'\n  },\n  {\n    title: 'Doomscrolling Trap of Dating Apps (Medium Reference)',\n    usage: 'STYLE ONLY: behavioral science and business-incentive framing',\n    text: 'Move from relatable consumer observation to the business incentives and psychological mechanisms behind it (e.g. variable rewards, decision fatigue, paradox of choice). End with a sharp question or punchline.'\n  }\n],styleGuide:$('Your content settings').first().json.styleGuide}}];"
+      },
+      "id": "8aa71afe-8ce3-4b01-81d6-537e0f2a347a",
+      "name": "Prepare writing samples",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1280,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return $('Your content settings').first().json.feeds.map(url=>({json:{url}}));"
+      },
+      "id": "44bd0767-3ecb-49a2-9515-22899ef0bc94",
+      "name": "List public feeds",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": {}
+      },
+      "id": "ade2d6b0-29e2-4af5-b7dc-d3f87c87cd98",
+      "name": "Read public news feeds",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [
+        272,
+        480
+      ],
+      "onError": "continueRegularOutput",
+      "notes": "Public feeds require no search-service credentials. Individual feed failures are skipped."
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg=$('Your content settings').first().json;\nconst generic=['brand','marketing','campaign','advertis','consumer','creator','viral','trend','collaborat','collab','launch','influencer','india','rebrand','social media','artificial intelligence','ai','genai','retail','beauty','fashion','advertising','ad spend','brand strategy','packaging','d2c','luxury','pricing','stunt','guerrilla','billboard','meme','gen z','boycott','presale','omnichannel'];\nconst stop=new Set(['how','why','what','are','was','were','the','and','for','with','from','into','its','new','use','using','can','you','your','our','their','about','in','on','of','to','a','an']);\nconst topicTerms=(cfg.topicTerms||[]).filter(t=>!stop.has(t));\nfunction norm(s){return String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();}\nfunction matches(term,hay){const t=norm(term);if(!t)return false;if(t.includes(' '))return (' '+hay+' ').includes(' '+t+' ');const words=hay.split(' ');return words.some(w=>w===t||(t.length>=5&&w.startsWith(t)));}\nconst seen=new Set(),results=[];\nfor(const item of $input.all()){\n const r=item.json;if(!r.title||!/^https:\\/\\//i.test(r.link||''))continue;\n const date=Date.parse(r.isoDate||r.pubDate||'');\n if(!Number.isFinite(date)||Date.now()-date>cfg.lookbackDays*86400000||date>Date.now()+86400000)continue;\n const key=norm(r.title);if(seen.has(key))continue;seen.add(key);\n const titleExcerpt=norm(r.title+' '+(r.contentSnippet||'')+' '+String(r.content||'').replace(/<[^>]*>/g,' ').slice(0,1200));\n const hay=titleExcerpt;\n const titleHay=norm(r.title); const snippetHay=norm(String(r.contentSnippet||'').slice(0,1200));\n const titleMatches=topicTerms.filter(t=>matches(t,titleHay));\n const topicMatches=[...new Set([...titleMatches,...topicTerms.filter(t=>matches(t,snippetHay))])];\n const matchedTitle=generic.filter(t=>matches(t,titleHay)); const matched=generic.filter(t=>matches(t,hay));\n const discoveryOnly=/news\\.google\\.com/.test(r.link);\n const isScheduled=cfg.mode==='scheduled_radar';\n if(isScheduled){\n   if(matchedTitle.length<1 && matched.length<2)continue;\n } else {\n   if(discoveryOnly ? (!titleMatches.length && matchedTitle.length<1) : (!titleMatches.length && matchedTitle.length<1 && topicMatches.length<2))continue;\n }\n results.push({json:{title:r.title,url:r.link,publishedDate:new Date(date).toISOString(),excerpt:String(r.contentSnippet||r.content||'').replace(/<[^>]*>/g,' ').slice(0,1800),matchedTerms:[...new Set([...topicMatches,...matched])],topicMatches,score:titleMatches.length*15+topicMatches.length*3+matchedTitle.length*6+matched.length*2+(matches('campaign',titleHay)||matches('rebrand',titleHay)?4:0),discoveryOnly}});\n}\nresults.sort((a,b)=>b.json.score-a.json.score||Date.parse(b.json.publishedDate)-Date.parse(a.json.publishedDate));\nif(!results.length)throw new Error('No recent relevant marketing or consumer stories found in the lookback window.');\nconst direct=results.filter(x=>!x.json.discoveryOnly).slice(0,Math.ceil(cfg.maxArticles*0.75));\nconst discovery=results.filter(x=>x.json.discoveryOnly).slice(0,cfg.maxArticles-direct.length);\nreturn [...direct,...discovery];"
+      },
+      "id": "63182339-7164-443c-8ef9-a3fe1985eb34",
+      "name": "Rank recent stories and remove duplicates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        528,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 500
+            }
+          },
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 20000
+        }
+      },
+      "id": "4e274db6-d8e7-4523-843d-00d5448d72e7",
+      "name": "Fetch public article pages",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        784,
+        480
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "extractHtmlContent",
+        "extractionValues": {
+          "values": [
+            {
+              "key": "pageTitle",
+              "cssSelector": "h1"
+            },
+            {
+              "key": "articleText",
+              "cssSelector": "article",
+              "skipSelectors": "script,style,nav,footer,header,form,aside"
+            },
+            {
+              "key": "imageUrl",
+              "cssSelector": "meta[property=\"og:image\"]",
+              "returnValue": "attribute",
+              "attribute": "content"
+            },
+            {
+              "key": "imageCredit",
+              "cssSelector": "figcaption"
+            },
+            {
+              "key": "outboundLinks",
+              "cssSelector": "article a[href],main a[href]",
+              "returnValue": "attribute",
+              "attribute": "href",
+              "returnArray": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "11a96098-935d-4a83-a659-cffe8982f356",
+      "name": "Extract article text images and links",
+      "type": "n8n-nodes-base.html",
+      "typeVersion": 1.2,
+      "position": [
+        1040,
+        480
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const sources=$input.all().map((item,i)=>{\n let original;try{original=$('Rank recent stories and remove duplicates').itemMatching(i).json;}catch{throw new Error('Unable to pair extracted article with its source');}\n const r=item.json,text=String(r.articleText||'').replace(/\\s+/g,' ').trim();\n const rss=String(original.excerpt||'').replace(/\\s+/g,' ').trim();\n const pageOk=!original.discoveryOnly&&text.length>=400;\n const rssOk=!original.discoveryOnly&&rss.length>=800;\n const rssLimited=!original.discoveryOnly&&rss.length>=180;\n const evidence=pageOk?text:(rssOk?rss:(rssLimited?rss:''));\n return {id:'S'+(i+1),...original,articleText:evidence.slice(0,10000),\n accessStatus:pageOk?'publisher page text retrieved':rssOk?'substantial publisher RSS text used':rssLimited?'limited publisher RSS excerpt; claims must stay narrow':'insufficient text or discovery-only result',\n image:{url:pageOk&&/^https:\\/\\//.test(r.imageUrl||'')?r.imageUrl:'',sourcePage:original.url,credit:r.imageCredit||'Publisher page; image reuse rights unverified'},\n sourceLinks:(r.outboundLinks||[]).filter(u=>/^https:\\/\\//.test(u)).slice(0,12),\n verificationStatus:pageOk||rssOk?'source text retrieved; claims still require audit':'discovery/metadata only; cannot support factual claims'};\n});\nconst stop=new Set('the and for with this that from your their into how why what are was has have its new more says after over about will'.split(' ')),counts={};\nfor(const s of sources){const words=(s.title+' '+s.excerpt).toLowerCase().match(/[a-z][a-z-]{2,}/g)||[];for(let i=0;i<words.length-1;i++){if(stop.has(words[i])||stop.has(words[i+1]))continue;const p=words[i]+' '+words[i+1];counts[p]=(counts[p]||0)+1;}}\nconst phrases=Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,12).map(([phrase,count])=>({phrase,occurrences:count,basis:'observed in source titles/excerpts; not search-volume data'}));\nreturn [{json:{sources,keywordCandidates:phrases,topic:$('Your content settings').first().json.topic,recipientEmail:$('Your content settings').first().json.recipientEmail}}];"
+      },
+      "id": "7f233e7a-e183-4273-8093-8d389b4b6ea6",
+      "name": "Build source packet and keyword suggestions",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1312,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch='+encodeURIComponent($('Build source packet and keyword suggestions').first().json.keywordCandidates.slice(0,3).map(k=>k.phrase).join(' ') || $('Your content settings').first().json.topic)+'&gsrnamespace=6&gsrlimit=30&prop=imageinfo&iiprop=url%7Cextmetadata%7Cmime%7Cthumbmime&iiurlwidth=1200&format=json' }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 20000
+        }
+      },
+      "id": "commons-search-topic-20261003",
+      "name": "Search free topic images",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        2032,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg=$('Your content settings').first().json;\nconst packet=$('Build source packet and keyword suggestions').first().json;\nconst sources=(packet.sources||[]).map(s=>({\n id:s.id,title:s.title,url:s.url,publishedDate:s.publishedDate,excerpt:String(s.excerpt||'').slice(0,1000),\n articleText:String(s.articleText||'').slice(0,4500),accessStatus:s.accessStatus,\n discoveryOnly:!!s.discoveryOnly,verificationStatus:s.verificationStatus\n}));\nconst prompt='Act as a cautious research editor for @theconsumergossip (a sharp global + India marketing, brand strategy, and consumer psychology content channel). Audit only the supplied material. Do not use outside knowledge or pretend you browsed. A Google News/discovery result is a lead only, never evidence. For each source, distinguish full publisher text, partial excerpt, metadata-only, and discovery-only. Identify the strongest factual claims the supplied text actually supports, what it does not support, dates/numbers/quotes that need an original source, and conflicts across sources. Label corroboration only when two independent supplied sources support the same claim. Do not invent facts, statistics, quotes, or URLs. Return valid JSON only: {overallStatus:\"sufficient|limited|insufficient\",sourceAssessments:[{sourceId,sourceRole,accessQuality,useRecommendation,claimsSupported:[],claimsNotSupported:[],factsToCrossCheck:[],notes:[]}],crossSourceChecks:[{claim,sourceIds:[],agreement:\"corroborated|single_source|conflict|unsupported\",editorAction}],researchGaps:[],safeAngle:\"\",editorWarnings:[]}. Source assessments must use source IDs exactly as supplied. Mode: '+cfg.mode+'. Focus: '+cfg.extraContext+'. SOURCES: '+JSON.stringify(sources);\nreturn [{json:{prompt}}];"
+      },
+      "id": "d9437c5d-1265-49e0-989c-b0956fd68451",
+      "name": "Build source audit request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1520,
+        768
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.river.ai/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { model: 'deepseek-ai/DeepSeek-V4.1-Flash', messages: [{ role: 'user', content: $json.prompt }], max_tokens: 4000, temperature: 0.1 } }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 120000
+        }
+      },
+      "id": "12470d67-722c-4846-9c94-6fdeb5c3fa72",
+      "name": "River source audit",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1760,
+        768
+      ],
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "CBZV0ZDxYLY8DgBy",
+          "name": "Custom Auth account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw=$json.choices?.[0]?.message?.content ?? $json.output ?? $json.text ?? '';\nif(!raw) throw new Error('River source audit returned no content.');\nlet audit;\ntry { audit=typeof raw==='string'?JSON.parse(raw):raw; }\ncatch { const cleaned=String(raw).replace(/^\\s*```(?:json)?\\s*/i,'').replace(/\\s*```\\s*$/,''); try{audit=JSON.parse(cleaned)}catch{throw new Error('Source audit JSON was malformed. Stopping before script planning.');} }\nif(!audit||typeof audit!=='object') throw new Error('Source audit did not return an object.');\nfor(const k of ['sourceAssessments','crossSourceChecks','researchGaps','editorWarnings']) if(!Array.isArray(audit[k])) audit[k]=audit[k]?[audit[k]]:[];\nconst ids=new Set(($('Build source packet and keyword suggestions').first().json.sources||[]).map(s=>s.id));\naudit.sourceAssessments=audit.sourceAssessments.filter(s=>ids.has(s.sourceId));\naudit.crossSourceChecks=audit.crossSourceChecks.map(c=>({...c,sourceIds:(Array.isArray(c.sourceIds)?c.sourceIds:[]).filter(id=>ids.has(id))}));\nif(!audit.sourceAssessments.length) { audit.overallStatus='insufficient'; audit.editorWarnings.push('The source audit did not map its assessments to valid source IDs.'); }\nreturn [{json:audit}];"
+      },
+      "id": "f51265c4-49eb-4bdb-835f-27b82d8dbfeb",
+      "name": "Parse source audit",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2016,
+        768
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg=$('Your content settings').first().json;\nconst packet=$('Build source packet and keyword suggestions').first().json;\nconst audit=$('Parse source audit').first().json;\nconst prompt='You are the content strategist for @theconsumergossip (Brands | Marketing | Gossips). Build an editorial & Reel-hook plan from the supplied sources and source audit only. Never invent facts or numbers. Identify: (1) 4-5 sharpest real-time marketing, brand strategy, or consumer behavior insights from the past few days (mix of global and India where available), and (2) the 2-3 strongest stories to turn into short-form Instagram Reel scripts (45-75s) with high-contrast hooks (e.g. hype vs execution, minimalism vs recognition, shock value vs legacy buyers). Also suggest 1 optional Medium deep-dive essay angle if a story has strong behavioral-science depth. Return valid JSON only: {editionTheme:\"\",topInsights:[{headline:\"\",region:\"Global|India\",category:\"\",whyItMatters:\"\",consumerLens:\"\",sourceIds:[]}],reelPlans:[{workingTitle:\"\",format:\"Talking Head + B-Roll|Visual Breakdown|Carousel\",onScreenHook:\"\",centralContrast:\"\",targetDurationSec:60,sourceIds:[]}],mediumEssayAngle:{title:\"\",thesis:\"\",sourceIds:[]},researchGaps:[]}. SOURCE PACKET: '+JSON.stringify((packet.sources||[]).map(s=>({id:s.id,title:s.title,url:s.url,date:s.publishedDate,excerpt:String(s.excerpt||'').slice(0,500),text:String(s.articleText||'').slice(0,2200),accessStatus:s.accessStatus,discoveryOnly:s.discoveryOnly})))+'. SOURCE AUDIT: '+JSON.stringify(audit);\nreturn [{json:{prompt}}];"
+      },
+      "id": "7bf56ef8-049b-43f2-87f4-ffbb2d6db93e",
+      "name": "Build editorial and Reel plan request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2272,
+        768
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.river.ai/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { model: 'deepseek-ai/DeepSeek-V4.1-Flash', messages: [{ role: 'user', content: $json.prompt }], max_tokens: 3500, temperature: 0.25 } }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 120000
+        }
+      },
+      "id": "5fbb4d4e-4baf-4435-ac8d-ce7b34c55f86",
+      "name": "River editorial and Reel plan",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        2512,
+        768
+      ],
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "FL3qhSqswBcvI2dW",
+          "name": "Custom Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw=$json.choices?.[0]?.message?.content ?? $json.output ?? $json.text ?? '';\nif(!raw) throw new Error('River editorial/Reel planning returned no content.');\nlet plan;\ntry { plan=typeof raw==='string'?JSON.parse(raw):raw; }\ncatch { const cleaned=String(raw).replace(/^\\s*```(?:json)?\\s*/i,'').replace(/\\s*```\\s*$/,''); try{plan=JSON.parse(cleaned)}catch{throw new Error('Editorial/Reel plan JSON was malformed.');} }\nif(!plan||typeof plan!=='object') throw new Error('Editorial/Reel plan did not return an object.');\nfor(const k of ['topInsights','reelPlans','researchGaps']) if(!Array.isArray(plan[k])) plan[k]=plan[k]?[plan[k]]:[];\nif(!plan.topInsights.length && !plan.reelPlans.length) throw new Error('Editorial/Reel plan returned no insights or Reel plans.');\nreturn [{json:plan}];"
+      },
+      "id": "9301f5a8-8181-4397-b5f2-379d389309d5",
+      "name": "Parse editorial and Reel plan",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2768,
+        768
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('Your content settings').first().json;\nconst packet = $('Build source packet and keyword suggestions').first().json;\nconst audit = $('Parse source audit').first().json;\nconst plan = $('Parse editorial and Reel plan').first().json;\nconst samples = $('Prepare writing samples').first().json.samples;\nconst sources = (packet.sources || []).slice(0, 10).map(s => ({\n  id: s.id, title: s.title, url: s.url, date: s.publishedDate,\n  excerpt: String(s.excerpt || '').slice(0, 800),\n  text: String(s.articleText || '').slice(0, 4000),\n  accessStatus: s.accessStatus, discoveryOnly: s.discoveryOnly\n}));\nconst lines = [\n  `Write a real-time marketing & consumer-insights briefing plus ready-to-record Instagram Reel scripts for Diksha's page @theconsumergossip.`,\n  `Mode: ${cfg.mode}. Focus: ${cfg.extraContext}`,\n  `VOICE & STYLE: Match @theconsumergossip and the supplied samples. Sharp, conversational English with occasional natural Hinglish, dry sarcasm, zero generic AI fluff, and ZERO em dashes (never use the U+2014 character anywhere).`,\n  `FACT RULES: Use supplied publisher text only. Discovery-only results are leads, never evidence. Never invent facts, numbers, quotes, dates, or URLs. Cite sourceIds only when the supplied text supports the specific claim.`,\n  `DELIVERABLES:`,\n  `1) realTimeInsights: 4-5 crisp, scannable real-time insights from the supplied sources (what happened, the brand/marketing incentive, and the consumer-psychology takeaway).`,\n  `2) reelScripts: 2-3 complete, record-ready Instagram Reel scripts (45-70 seconds each, ~120-180 spoken words per script). Each script MUST include: onScreenHook (2-5 punchy words for the cover/opening text), hookLine (first 3 seconds spoken), bodyScript (spoken script broken into natural beats, conversational and witty), visualCues (B-roll / ad clips / screenshots to show), ctaQuestion (comment-driving question), caption (2-3 punchy lines matching @theconsumergossip), hashtags (5-6 relevant tags including #TheConsumerGossip), and sourceIds.`,\n  `3) mediumAngle: 1 optional 1,200-word Medium essay pitch if any story warrants a deeper behavioral-science breakdown.`,\n  `Return valid JSON only, no markdown fences: {\"status\":\"ready\"|\"preliminary\",\"reasons\":[],\"editionTitle\":\"\",\"editionSummary\":\"\",\"realTimeInsights\":[{\"headline\":\"\",\"region\":\"\",\"category\":\"\",\"whatHappened\":\"\",\"consumerPsychology\":\"\",\"sourceIds\":[]}],\"reelScripts\":[{\"title\":\"\",\"format\":\"\",\"onScreenHook\":\"\",\"hookLine\":\"\",\"bodyScript\":\"\",\"visualCues\":[],\"ctaQuestion\":\"\",\"caption\":\"\",\"hashtags\":[],\"sourceIds\":[]}],\"mediumAngle\":{\"title\":\"\",\"hook\":\"\",\"whyItWorksForMedium\":\"\",\"sourceIds\":[]},\"evidence\":[{\"claim\":\"\",\"assessment\":\"\",\"sourceIds\":[]}],\"editorNotes\":[]}.`,\n  `STYLE SAMPLES: ${JSON.stringify(samples)}`,\n  `EDITORIAL PLAN: ${JSON.stringify(plan)}`,\n  `SOURCE AUDIT: ${JSON.stringify(audit)}`,\n  `SOURCES: ${JSON.stringify(sources)}`\n];\nreturn [{ json: { prompt: lines.join(String.fromCharCode(10)) } }];"
+      },
+      "id": "cc1743e8-7303-4069-ac9b-026e20698902",
+      "name": "Build River script & insights request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3024,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.river.ai/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { model: 'deepseek-ai/DeepSeek-V4.1-Flash', messages: [{ role: 'user', content: $json.prompt }], max_tokens: 8000, temperature: 0.35 } }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 120000
+        }
+      },
+      "id": "428bef20-4912-48c3-915b-d2e25f833f72",
+      "name": "River AI script & insights",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        3264,
+        480
+      ],
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "FL3qhSqswBcvI2dW",
+          "name": "Custom Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw=$json.choices?.[0]?.message?.content ?? $json.output ?? $json.text ?? '';\nif(!raw) throw new Error('River AI returned no message content.');\nlet data;\ntry { data=typeof raw==='string'?JSON.parse(raw):raw; }\ncatch(e) { const cleaned=String(raw).replace(/^\\s*```(?:json)?\\s*/i,'').replace(/\\s*```\\s*$/,''); try { data=JSON.parse(cleaned); } catch(err) { throw new Error('River returned malformed insights/script JSON.'); } }\nif(!data || typeof data!=='object') throw new Error('River response did not contain an object.');\nfor(const k of ['realTimeInsights','reelScripts','reasons','evidence','editorNotes']) if(!Array.isArray(data[k])) data[k]=data[k]?[data[k]]:[];\nif(!data.realTimeInsights.length && !data.reelScripts.length) throw new Error('River response contains no insights or Reel scripts.');\n\nconst packet=$('Build source packet and keyword suggestions').first().json;\nconst valid=new Set((packet.sources||[]).filter(s=>s.articleText&&!s.discoveryOnly).map(s=>s.id));\nlet invalidRefs=0;\nconst filterIds=arr=>(Array.isArray(arr)?arr:[]).filter(id=>{const ok=valid.has(id);if(!ok)invalidRefs++;return ok;});\n\ndata.realTimeInsights=data.realTimeInsights.map(x=>({...x,sourceIds:filterIds(x.sourceIds)}));\ndata.reelScripts=data.reelScripts.map(x=>({...x,visualCues:Array.isArray(x.visualCues)?x.visualCues:(x.visualCues?[x.visualCues]:[]),hashtags:Array.isArray(x.hashtags)?x.hashtags:[],sourceIds:filterIds(x.sourceIds)}));\ndata.evidence=data.evidence.map(x=>({...x,sourceIds:filterIds(x.sourceIds)}));\nif(data.mediumAngle && typeof data.mediumAngle==='object') data.mediumAngle.sourceIds=filterIds(data.mediumAngle.sourceIds);\n\nconst supportedRefs=data.realTimeInsights.reduce((n,x)=>n+x.sourceIds.length,0)+data.reelScripts.reduce((n,x)=>n+x.sourceIds.length,0);\nif((packet.sources||[]).filter(s=>s.articleText&&!s.discoveryOnly).length<2){data.status='preliminary';data.reasons.push('Fewer than two accessible non-discovery sources were retrieved.');}\nif(!supportedRefs){data.status='preliminary';data.reasons.push('No insight or script citations map to accessible source IDs.');}\nif(invalidRefs){data.status='preliminary';data.reasons.push(invalidRefs+' invalid or discovery-only source references were removed.');}\n\ndata.editorNotes.push('Automated quality gate: '+data.realTimeInsights.length+' insights, '+data.reelScripts.length+' Reel scripts, '+supportedRefs+' verified source references.');\nreturn [{json:data}];"
+      },
+      "id": "36cb98c0-c516-4399-a881-fbc2aebd5e42",
+      "name": "Parse River insights & scripts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3520,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const packet = $('Build source packet and keyword suggestions').first().json;\nconst settings = $('Your content settings').first().json;\nconst audit = $('Parse source audit').first().json;\nconst d = $input.first().json || {};\nconst Q = String.fromCharCode(34);\nconst EM = String.fromCharCode(8212);\nconst arr = v => Array.isArray(v) ? v : (v == null || v === '' ? [] : [v]);\nconst clean = v => String(v ?? '').split(EM).map(s => s.trim()).filter(Boolean).join(', ').replace(/,{2,}/g, ',').trim();\nconst ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', \"'\": '&#39;' };\nESC[Q] = '&quot;';\nconst esc = v => clean(v).replace(/[&<>'\"]/g, c => ESC[c]);\nconst safe = u => /^https:[/][/]/i.test(String(u || '')) ? String(u) : '';\n\nconst sources = new Map((packet.sources || []).map(s => [s.id, s]));\nconst used = new Set();\nfunction refs(ids) {\n  return arr(ids).map(id => {\n    const s = sources.get(id);\n    if (!s || !s.articleText || s.discoveryOnly || !safe(s.url)) return '';\n    used.add(id);\n    return `<a href='${esc(s.url)}'>[${esc(id)}]</a>`;\n  }).filter(Boolean).join(' ');\n}\n\nconst insightsHtml = arr(d.realTimeInsights).map((item, idx) => `\n  <div style='padding:14px 16px;margin:0 0 14px;background:#f8f8fa;border-left:4px solid #1f2937;border-radius:4px'>\n    <div style='font:700 12px Arial,sans-serif;color:#555;text-transform:uppercase;letter-spacing:0.5px'>#${idx + 1} · ${esc(item.region || 'Global')} · ${esc(item.category || 'Marketing')}</div>\n    <h3 style='font:700 18px/1.35 Arial,sans-serif;margin:6px 0'>${esc(item.headline)} ${refs(item.sourceIds)}</h3>\n    <p style='font:15px/1.6 Georgia,serif;margin:0 0 8px'><strong>What happened:</strong> ${esc(item.whatHappened)}</p>\n    <p style='font:15px/1.6 Georgia,serif;margin:0'><strong>Consumer psychology / Brand angle:</strong> ${esc(item.consumerPsychology)}</p>\n  </div>\n`).join('');\n\nconst scriptsHtml = arr(d.reelScripts).map((s, idx) => {\n  const cues = arr(s.visualCues).map(c => `<li>${esc(c)}</li>`).join('');\n  const tags = arr(s.hashtags).map(t => esc(t)).join(' ');\n  return `\n    <div style='padding:18px;margin:0 0 22px;border:1px solid #e5e7eb;border-radius:8px'>\n      <div style='font:700 12px Arial,sans-serif;color:#7c3aed;text-transform:uppercase'>Reel Script ${idx + 1} · ${esc(s.format || 'Talking Head + B-Roll')}</div>\n      <h3 style='font:700 20px/1.3 Arial,sans-serif;margin:6px 0 10px'>${esc(s.title)} ${refs(s.sourceIds)}</h3>\n      <p style='font:14px/1.5 Arial,sans-serif;background:#fef3c7;padding:8px 12px;border-radius:4px;margin:0 0 12px'><strong>On-Screen Hook Text:</strong> ${esc(s.onScreenHook)}</p>\n      <p style='font:16px/1.65 Georgia,serif;margin:0 0 10px'><strong>0-3s Spoken Hook:</strong> ${esc(s.hookLine)}</p>\n      <p style='font:16px/1.7 Georgia,serif;margin:0 0 12px;white-space:pre-line'><strong>Script:</strong>\n${esc(s.bodyScript)}</p>\n      ${cues ? `<div style='font:14px/1.5 Arial,sans-serif;margin:0 0 10px'><strong>Visual / B-Roll Cues:</strong><ul style='margin:4px 0 0 18px'>${cues}</ul></div>` : ''}\n      <p style='font:14px/1.55 Arial,sans-serif;margin:0 0 8px'><strong>Caption:</strong> ${esc(s.caption)}<br><strong>Comment CTA:</strong> ${esc(s.ctaQuestion)}</p>\n      <p style='font:13px/1.5 Arial,sans-serif;color:#555;margin:0'>${tags}</p>\n    </div>\n  `;\n}).join('');\n\nconst mediumHtml = d.mediumAngle && d.mediumAngle.title ? `\n  <h2>Optional Medium Essay Angle (1,200 words)</h2>\n  <p style='font:15px/1.6 Georgia,serif'><strong>${esc(d.mediumAngle.title)}</strong> ${refs(d.mediumAngle.sourceIds)}<br>${esc(d.mediumAngle.hook)}<br><em>Why it fits Medium:</em> ${esc(d.mediumAngle.whyItWorksForMedium)}</p>\n` : '';\n\nconst sourceList = [...used].map(id => {\n  const s = sources.get(id);\n  return `<li>[${esc(id)}] <a href='${esc(s.url)}'>${esc(s.title)}</a> (${esc(s.publishedDate)})<br><small>${esc(s.accessStatus || '')}</small></li>`;\n}).join('');\nconst notes = arr(d.editorNotes).map(n => `<li>${esc(n)}</li>`).join('');\nconst auditWarnings = arr(audit.editorWarnings).concat(arr(audit.researchGaps).map(x => 'Research gap: ' + x)).map(n => `<li>${esc(n)}</li>`).join('');\n\nconst imageResult = $('Search free topic images').first().json || {};\nconst pages = Object.values(imageResult.query?.pages || imageResult.body?.query?.pages || {});\nconst topImg = pages.map(p => {\n  const info = p.imageinfo?.[0] || {};\n  const m = info.extmetadata || {};\n  const license = clean(m.LicenseShortName?.value || '');\n  const raster = /^image[/]/i.test(info.mime || info.thumbmime || '') && !/svg/i.test(info.mime || '');\n  const ok = raster && /^(CC BY|CC BY-SA|CC0|Public domain)/i.test(license) && safe(info.thumburl || info.url) && safe(info.descriptionurl);\n  return { name: String(p.title || '').replace(/^File:/, ''), info, license, ok };\n}).find(x => x.ok);\n\nconst limited = d.status !== 'ready' || arr(d.reasons).length > 0;\nconst warning = limited\n  ? `<p style='padding:12px;background:#fff5da;border-left:4px solid #d9a441;font:14px/1.5 Arial,sans-serif'><strong>PRELIMINARY — fact-check before recording.</strong> ${esc(arr(d.reasons).join(' '))}</p>`\n  : `<p style='font:13px Arial,sans-serif;color:#666'>Curated for ${esc(settings.brandHandle)} · Mode: ${esc(settings.mode)}</p>`;\n\nconst editionTitle = clean(d.editionTitle) || 'The Consumer Gossip — Real-Time Marketing Radar';\nconst html = `<html><body style='padding:24px;max-width:760px;margin:auto;color:#1f2937'>${warning}<h1 style='font:700 30px/1.2 Arial,sans-serif;margin:8px 0'>${esc(editionTitle)}</h1><p style='font:16px/1.55 Georgia,serif;color:#4b5563;margin:0 0 24px'>${esc(d.editionSummary || '')}</p><h2>Real-Time Marketing & Consumer Insights</h2>${insightsHtml}<h2>Ready-to-Shoot Reel Scripts (@theconsumergossip)</h2>${scriptsHtml}${mediumHtml}<hr><h2>Sources Used</h2><ol style='font:14px/1.6 Arial,sans-serif'>${sourceList || '<li>No accessible source text was cited.</li>'}</ol>${auditWarnings ? '<h2>Research Gaps & Warnings</h2><ul>' + auditWarnings + '</ul>' : ''}${notes ? '<h2>Editor Notes</h2><ul>' + notes + '</ul>' : ''}</body></html>`;\n\nreturn [{ json: {\n  subject: (limited ? '[Fact-Check] ' : '') + 'The Consumer Gossip Radar: ' + editionTitle.replace(/[\\r\\n]+/g, ' ').slice(0, 110),\n  html,\n  imageUrl: topImg ? (topImg.info.thumburl || topImg.info.url) : ''\n} }];"
+      },
+      "id": "1348831d-0b55-4bd1-bada-c06776706b9a",
+      "name": "Format insights & scripts for Gmail",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1888,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "has-image-url",
+              "leftValue": "={{ $json.imageUrl }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "be31c763-83bc-4628-bda6-612dbd85f48c",
+      "name": "Has relevant image?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2544,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.imageUrl }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "image"
+            }
+          },
+          "timeout": 20000
+        }
+      },
+      "id": "download-open-image-20261003",
+      "name": "Download free image attachment",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        3152,
+        240
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "sendTo": "diksha.matia2027@mastersunion.org",
+        "subject": "={{ $json.subject }}",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false,
+          "attachmentsUi": {
+            "attachmentsBinary": [
+              {
+                "property": "image"
+              }
+            ]
+          }
+        }
+      },
+      "id": "d17f57ec-ac15-40f9-8520-0920aed0d9ae",
+      "name": "Email insights & scripts",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        2128,
+        480
+      ],
+      "webhookId": "e1576d08-a98d-452a-9d3e-f728460d34bb",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "Ivh6CVxWJZbmypwo",
+          "name": "Gmail account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "diksha.matia2027@mastersunion.org",
+        "subject": "={{ $json.subject }}",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "2ea0736f-5ace-44a8-9080-07ee3fa3283e",
+      "name": "Email draft without image",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        2400,
+        560
+      ],
+      "webhookId": "e0f38482-6d9b-418c-b3a3-3c88967cc596",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "Ivh6CVxWJZbmypwo",
+          "name": "Gmail account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "## 3x/Week Real-Time Marketing Radar -> @theconsumergossip Scripts\nRuns automatically Mon/Wed/Fri at 8:00 AM IST (plus optional manual topic form). Scans global & Indian marketing RSS + Google News, extracts full article text, runs a 3-stage River AI pipeline (Source Audit -> Editorial & Hook Plan -> Reel Scripts + Insights), enforces citation gates and zero em dashes, and emails ready-to-shoot Reel scripts.",
+        "height": 240,
+        "width": 950
+      },
+      "id": "96acabb4-d449-47a3-a6e2-67809d78941f",
+      "name": "Sticky Note 2a6c8b91",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -928,
+        -352
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Run 3x a week (Mon/Wed/Fri 8 AM IST)": {
+      "main": [
+        [
+          {
+            "node": "Your content settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Submit a topic (optional)": {
+      "main": [
+        [
+          {
+            "node": "Your content settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Your content settings": {
+      "main": [
+        [
+          {
+            "node": "Check required settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check required settings": {
+      "main": [
+        [
+          {
+            "node": "Prepare writing samples",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare writing samples": {
+      "main": [
+        [
+          {
+            "node": "List public feeds",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List public feeds": {
+      "main": [
+        [
+          {
+            "node": "Read public news feeds",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read public news feeds": {
+      "main": [
+        [
+          {
+            "node": "Rank recent stories and remove duplicates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rank recent stories and remove duplicates": {
+      "main": [
+        [
+          {
+            "node": "Fetch public article pages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch public article pages": {
+      "main": [
+        [
+          {
+            "node": "Extract article text images and links",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract article text images and links": {
+      "main": [
+        [
+          {
+            "node": "Build source packet and keyword suggestions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build source packet and keyword suggestions": {
+      "main": [
+        [
+          {
+            "node": "Search free topic images",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search free topic images": {
+      "main": [
+        [
+          {
+            "node": "Build source audit request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build source audit request": {
+      "main": [
+        [
+          {
+            "node": "River source audit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "River source audit": {
+      "main": [
+        [
+          {
+            "node": "Parse source audit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse source audit": {
+      "main": [
+        [
+          {
+            "node": "Build editorial and Reel plan request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build editorial and Reel plan request": {
+      "main": [
+        [
+          {
+            "node": "River editorial and Reel plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "River editorial and Reel plan": {
+      "main": [
+        [
+          {
+            "node": "Parse editorial and Reel plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse editorial and Reel plan": {
+      "main": [
+        [
+          {
+            "node": "Build River script & insights request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build River script & insights request": {
+      "main": [
+        [
+          {
+            "node": "River AI script & insights",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "River AI script & insights": {
+      "main": [
+        [
+          {
+            "node": "Parse River insights & scripts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse River insights & scripts": {
+      "main": [
+        [
+          {
+            "node": "Format insights & scripts for Gmail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format insights & scripts for Gmail": {
+      "main": [
+        [
+          {
+            "node": "Has relevant image?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has relevant image?": {
+      "main": [
+        [
+          {
+            "node": "Download free image attachment",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Email draft without image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download free image attachment": {
+      "main": [
+        [
+          {
+            "node": "Email insights & scripts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true,
+    "timezone": "Asia/Kolkata"
+  },
+  "versionId": "544124a6-7095-4fd0-81ad-a4087adcf4f8",
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp",
+    "templateCredsSetupCompleted": true,
+    "instanceId": "78b3f8e786e4ac54af11e2c88de1ab4add4b18f8207202638b2a451d3ac76256"
+  },
+  "id": "RCBxghKwcrant0Uf",
+  "tags": []
+}
