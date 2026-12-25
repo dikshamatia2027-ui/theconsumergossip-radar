@@ -33,13 +33,13 @@ function buildConfig() {
     'Curate the sharpest real-time marketing, brand strategy, and consumer behavior stories globally and in India for @theconsumergossip Reels.';
 
   const feeds = [
-    // Global marketing, advertising & brand strategy
+    // Free global marketing, retail & advertising publications (no paywalls)
     'https://www.marketingdive.com/feeds/news/',
-    'https://www.adweek.com/feed/',
-    'https://www.marketingweek.com/feed/',
+    'https://www.retaildive.com/feeds/news/',
     'https://www.socialmediatoday.com/feeds/news/',
     'https://www.thedrum.com/feeds/news',
-    // Indian advertising, brand campaigns & D2C marketing
+    'https://www.adexchanger.com/feed/',
+    // Free Indian advertising, brand campaigns & D2C marketing
     'https://www.afaqs.com/rss/news',
     'https://www.socialsamosa.com/feed/',
     'https://www.exchange4media.com/rss-feed/advertising-news.xml'
@@ -117,6 +117,10 @@ async function fetchAndRankFeeds(cfg) {
     'stock market','sensex','nifty','rbi','federal reserve','gdp','tariff','semiconductor',
     'data center','chipmaker','quarterly earnings','shareholder','antitrust lawsuit','parliament','election'
   ];
+  const paywalledDomains = [
+    'adweek.com','adage.com','marketingweek.com','campaignlive.co.uk','campaignlive.com',
+    'wsj.com','ft.com','bloomberg.com','businessinsider.com','theinformation.com','economist.com'
+  ];
   const stop = new Set(['how','why','what','are','was','were','the','and','for','with','from','into','its','new','use','using','can','you','your','our','their','about','in','on','of','to','a','an']);
   const topicTerms = cfg.topicTerms.filter((t) => !stop.has(t));
 
@@ -128,6 +132,7 @@ async function fetchAndRankFeeds(cfg) {
     if (res.status !== 'fulfilled' || !res.value?.items) continue;
     for (const r of res.value.items) {
       if (!r.title || !/^https:\/\//i.test(r.link || '')) continue;
+      if (paywalledDomains.some((d) => r.link.toLowerCase().includes(d))) continue;
       const date = Date.parse(r.isoDate || r.pubDate || '');
       if (!Number.isFinite(date) || Date.now() - date > cfg.lookbackDays * 86400000 || date > Date.now() + 86400000) {
         continue;

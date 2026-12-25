@@ -22,7 +22,7 @@ flowchart LR
 ```
 
 ## Key Features
-- **Automated 3x/Week Global + India Radar:** Monitors Marketing Dive, Adweek, Marketing Week, Social Media Today, Rest of World, The Conversation, Indian Express Business, and targeted Google News RSS feeds.
+- **Automated 3x/Week Global + India Radar:** Monitors free-to-read marketing & adland publications (Marketing Dive, Retail Dive, Social Media Today, The Drum, AdExchanger, afaqs!, Social Samosa, exchange4media) and targeted Google News RSS feeds, automatically filtering out paywalled domains.
 - **On-Demand Deep Dive (`workflow_dispatch`):** Trigger a custom run anytime from GitHub Actions with a specific brand, campaign, or topic.
 - **Live Google Search Grounding (Gemini):** Adds a search-grounded briefing to catch stories the RSS feeds missed (falls back to RSS-only if unavailable).
 - **3-Stage Fact-Checked LLM Pipeline (Google Gemini API, free tier):**
