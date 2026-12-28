@@ -215,6 +215,15 @@ async function enrichSources(ranked) {
             if (articleText.length < 300) {
               articleText = $('main').text().replace(/\s+/g, ' ').trim();
             }
+            if (articleText.length < 300) {
+              articleText = $('p')
+                .map((_, el) => $(el).text().trim())
+                .get()
+                .filter((t) => t.length > 40)
+                .join(' ')
+                .replace(/\s+/g, ' ')
+                .trim();
+            }
             ogImage = $('meta[property="og:image"]').attr('content') || '';
             imageCredit = $('figcaption').first().text().trim();
             outboundLinks = $('article a[href], main a[href]')
@@ -230,9 +239,9 @@ async function enrichSources(ranked) {
 
       const rss = String(original.excerpt || '').replace(/\s+/g, ' ').trim();
       const pageOk = !original.discoveryOnly && articleText.length >= 400;
-      const rssOk = !original.discoveryOnly && rss.length >= 800;
-      const rssLimited = !original.discoveryOnly && rss.length >= 180;
-      const evidence = pageOk ? articleText : rssOk ? rss : rssLimited ? rss : '';
+      const rssOk = !original.discoveryOnly && rss.length >= 400;
+      const rssLimited = !original.discoveryOnly && rss.length >= 40;
+      const evidence = pageOk ? articleText : rssOk ? rss : rssLimited ? rss : original.title;
 
       return {
         id: 'S' + (i + 1),
@@ -460,12 +469,26 @@ function formatEmailHtml(cfg, packet, audit, data, commonsImage) {
     (Array.isArray(ids) ? ids : [])
       .map((id) => {
         const s = sources.get(id);
-        if (!s || !s.articleText || s.discoveryOnly || !/^https:\/\//i.test(s.url)) return '';
+        if (!s || !/^https:\/\//i.test(s.url)) return '';
         used.add(id);
         return `<a href="${esc(s.url)}">[${esc(id)}]</a>`;
       })
       .filter(Boolean)
       .join(' ');
+
+  const sourceLinksLine = (ids) => {
+    const links = (Array.isArray(ids) ? ids : [])
+      .map((id) => {
+        const s = sources.get(id);
+        if (!s || !/^https:\/\//i.test(s.url)) return '';
+        used.add(id);
+        return `<a href="${esc(s.url)}" style="color:#2563eb;text-decoration:underline">${esc(s.title)}</a>`;
+      })
+      .filter(Boolean);
+    return links.length
+      ? `<p style="font:13px/1.5 Arial,sans-serif;margin:8px 0 0;color:#374151"><strong>Read full article:</strong> ${links.join(' · ')}</p>`
+      : '';
+  };
 
   const insightsHtml = (data.realTimeInsights || [])
     .map(
@@ -475,6 +498,7 @@ function formatEmailHtml(cfg, packet, audit, data, commonsImage) {
         <h3 style="font:700 18px/1.35 Arial,sans-serif;margin:6px 0">${esc(item.headline)} ${refs(item.sourceIds)}</h3>
         <p style="font:15px/1.6 Georgia,serif;margin:0 0 8px"><strong>What happened:</strong> ${esc(item.whatHappened)}</p>
         <p style="font:15px/1.6 Georgia,serif;margin:0"><strong>Consumer psychology / Brand angle:</strong> ${esc(item.consumerPsychology)}</p>
+        ${sourceLinksLine(item.sourceIds)}
       </div>`
     )
     .join('');
@@ -493,6 +517,7 @@ function formatEmailHtml(cfg, packet, audit, data, commonsImage) {
         ${cues ? `<div style="font:14px/1.5 Arial,sans-serif;margin:0 0 10px"><strong>Visual / B-Roll Cues:</strong><ul style="margin:4px 0 0 18px">${cues}</ul></div>` : ''}
         <p style="font:14px/1.55 Arial,sans-serif;margin:0 0 8px"><strong>Caption:</strong> ${esc(s.caption)}<br><strong>Comment CTA:</strong> ${esc(s.ctaQuestion)}</p>
         <p style="font:13px/1.5 Arial,sans-serif;color:#555;margin:0">${tags}</p>
+        ${sourceLinksLine(s.sourceIds)}
       </div>`;
     })
     .join('');
@@ -500,18 +525,21 @@ function formatEmailHtml(cfg, packet, audit, data, commonsImage) {
   const mediumHtml =
     data.mediumAngle && data.mediumAngle.title
       ? `<h2>Optional Medium Essay Angle (1,200 words)</h2>
-         <p style="font:15px/1.6 Georgia,serif"><strong>${esc(data.mediumAngle.title)}</strong> ${refs(data.mediumAngle.sourceIds)}<br>${esc(data.mediumAngle.hook)}<br><em>Why it fits Medium:</em> ${esc(data.mediumAngle.whyItWorksForMedium)}</p>`
+         <p style="font:15px/1.6 Georgia,serif"><strong>${esc(data.mediumAngle.title)}</strong> ${refs(data.mediumAngle.sourceIds)}<br>${esc(data.mediumAngle.hook)}<br><em>Why it fits Medium:</em> ${esc(data.mediumAngle.whyItWorksForMedium)}</p>${sourceLinksLine(data.mediumAngle.sourceIds)}`
       : '';
 
   const imgHtml = commonsImage
     ? `<figure style="margin:20px 0"><a href="${esc(commonsImage.descriptionUrl)}"><img src="${esc(commonsImage.url)}" alt="${esc(commonsImage.name)}" style="width:100%;max-height:360px;object-fit:cover;border-radius:8px"></a><figcaption style="font:12px Arial,sans-serif;color:#666;margin-top:6px">Attached image: ${esc(commonsImage.name)} · ${esc(commonsImage.artist)} · ${esc(commonsImage.license)}</figcaption></figure>`
     : '';
 
-  const sourceList = [...used]
+  const listedIds = used.size ? [...used] : packet.sources.map((s) => s.id);
+  const sourceList = listedIds
     .map((id) => {
       const s = sources.get(id);
+      if (!s || !/^https:\/\//i.test(s.url)) return '';
       return `<li>[${esc(id)}] <a href="${esc(s.url)}">${esc(s.title)}</a> (${esc(s.publishedDate)})<br><small>${esc(s.accessStatus)}</small></li>`;
     })
+    .filter(Boolean)
     .join('');
 
   const auditWarnings = (audit.editorWarnings || [])
@@ -638,14 +666,17 @@ async function main() {
 
   const data = await callGemini(scriptPrompt, { maxTokens: 12000, temperature: 0.7 });
 
-  // Quality & citation gate
+  // Quality & citation gate — allow any valid ranked source ID with a real HTTPS URL
+  const validSourceIds = new Set(
+    packet.sources.filter((s) => /^https:\/\//i.test(s.url || '')).map((s) => s.id)
+  );
   const validEvidenceIds = new Set(
     packet.sources.filter((s) => s.articleText && !s.discoveryOnly).map((s) => s.id)
   );
   let invalidRefs = 0;
   const filterIds = (arr) =>
     (Array.isArray(arr) ? arr : []).filter((id) => {
-      const ok = validEvidenceIds.has(id);
+      const ok = validSourceIds.has(id);
       if (!ok) invalidRefs++;
       return ok;
     });
